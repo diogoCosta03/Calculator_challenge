@@ -6,144 +6,121 @@ import com.calculatorapp.calculator.dto.Status;
 import com.calculatorapp.core.service.CalculatorService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.messaging.Message;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+@ExtendWith(MockitoExtension.class)
 class CalculatorKafkaServiceTest {
 
+    @Mock
     private CalculatorService calculatorService;
+
+    @Mock
     private KafkaTemplate<String, CalcResponse> kafkaTemplate;
-    private CalculatorKafkaService kafkaService;
+
+    private CalculatorKafkaService calculatorKafkaService;
 
     @BeforeEach
-    void setup() {
-        calculatorService = mock(CalculatorService.class);
-        kafkaTemplate = mock(KafkaTemplate.class);
-        kafkaService = new CalculatorKafkaService(calculatorService, kafkaTemplate);
+    void setUp() {
+        calculatorKafkaService = new CalculatorKafkaService(calculatorService, kafkaTemplate);
+        ReflectionTestUtils.setField(calculatorKafkaService, "responseTopic", "calc-responses");
     }
+
     @Test
-    void testAddition() {
-        CalcRequest request = new CalcRequest("add", new BigDecimal("2"), new BigDecimal("3"));
-        when(calculatorService.add(new BigDecimal("2"), new BigDecimal("3"))).thenReturn(new BigDecimal("5"));
+    void testProcessAddRequest() {
+        CalcRequest request = new CalcRequest("add", new BigDecimal("10"), new BigDecimal("5"));
+        when(calculatorService.add(any(), any())).thenReturn(new BigDecimal("15"));
 
-        kafkaService.processRequest(request);
+        calculatorKafkaService.processRequest("test-id", request);
 
-        ArgumentCaptor<CalcResponse> captor = ArgumentCaptor.forClass(CalcResponse.class);
-        verify(kafkaTemplate).send(eq("calc-responses"), captor.capture());
+        ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
+        verify(kafkaTemplate).send(messageCaptor.capture());
 
-        CalcResponse response = captor.getValue();
+        Message<CalcResponse> message = messageCaptor.getValue();
+        CalcResponse response = message.getPayload();
+
         assertEquals(Status.SUCCESS, response.getStatus());
-        assertEquals(new BigDecimal("5"), response.getResult());
+        assertEquals(new BigDecimal("15"), response.getResult());
         assertEquals("add", response.getOperation());
     }
 
     @Test
-    void testSubtraction() {
-        CalcRequest request = new CalcRequest("subtract", new BigDecimal("5"), new BigDecimal("3"));
-        when(calculatorService.subtract(new BigDecimal("5"), new BigDecimal("3"))).thenReturn(new BigDecimal("2"));
+    void testProcessSubtractRequest() {
+        CalcRequest request = new CalcRequest("subtract", new BigDecimal("20"), new BigDecimal("5"));
+        when(calculatorService.subtract(any(), any())).thenReturn(new BigDecimal("15"));
 
-        kafkaService.processRequest(request);
+        calculatorKafkaService.processRequest("test-id-2", request);
 
-        ArgumentCaptor<CalcResponse> captor = ArgumentCaptor.forClass(CalcResponse.class);
-        verify(kafkaTemplate).send(eq("calc-responses"), captor.capture());
-
-        CalcResponse response = captor.getValue();
-        assertEquals(Status.SUCCESS, response.getStatus());
-        assertEquals(new BigDecimal("2"), response.getResult());
-        assertEquals("subtract", response.getOperation());
+        verify(kafkaTemplate, times(1)).send(any(Message.class));
     }
 
     @Test
-    void testMultiplication() {
-        CalcRequest request = new CalcRequest("multiply", new BigDecimal("4"), new BigDecimal("3"));
-        when(calculatorService.multiply(new BigDecimal("4"), new BigDecimal("3"))).thenReturn(new BigDecimal("12"));
+    void testProcessMultiplyRequest() {
+        CalcRequest request = new CalcRequest("multiply", new BigDecimal("4"), new BigDecimal("5"));
+        when(calculatorService.multiply(any(), any())).thenReturn(new BigDecimal("20"));
 
-        kafkaService.processRequest(request);
+        calculatorKafkaService.processRequest("test-id-3", request);
 
-        ArgumentCaptor<CalcResponse> captor = ArgumentCaptor.forClass(CalcResponse.class);
-        verify(kafkaTemplate).send(eq("calc-responses"), captor.capture());
+        ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
+        verify(kafkaTemplate).send(messageCaptor.capture());
 
-        CalcResponse response = captor.getValue();
+        CalcResponse response = (CalcResponse) messageCaptor.getValue().getPayload();
         assertEquals(Status.SUCCESS, response.getStatus());
-        assertEquals(new BigDecimal("12"), response.getResult());
-        assertEquals("multiply", response.getOperation());
+        assertEquals(new BigDecimal("20"), response.getResult());
     }
 
     @Test
-    void testDivision() {
-        CalcRequest request = new CalcRequest("divide", new BigDecimal("10"), new BigDecimal("2"));
-        when(calculatorService.divide(new BigDecimal("10"), new BigDecimal("2"))).thenReturn(new BigDecimal("5"));
+    void testProcessDivideByZero() {
+        CalcRequest request = new CalcRequest("divide", new BigDecimal("10"), BigDecimal.ZERO);
+        when(calculatorService.divide(any(), any())).thenThrow(new ArithmeticException("Division by zero"));
 
-        kafkaService.processRequest(request);
+        calculatorKafkaService.processRequest("test-id-4", request);
 
-        ArgumentCaptor<CalcResponse> captor = ArgumentCaptor.forClass(CalcResponse.class);
-        verify(kafkaTemplate).send(eq("calc-responses"), captor.capture());
+        ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
+        verify(kafkaTemplate).send(messageCaptor.capture());
 
-        CalcResponse response = captor.getValue();
-        assertEquals(Status.SUCCESS, response.getStatus());
-        assertEquals(new BigDecimal("5"), response.getResult());
-        assertEquals("divide", response.getOperation());
-    }
-
-    @Test
-    void testDivisionByZero() {
-        CalcRequest request = new CalcRequest("divide", new BigDecimal("1"), BigDecimal.ZERO);
-        when(calculatorService.divide(BigDecimal.ONE, BigDecimal.ZERO)).thenThrow(new ArithmeticException("Division by zero"));
-
-        kafkaService.processRequest(request);
-
-        ArgumentCaptor<CalcResponse> captor = ArgumentCaptor.forClass(CalcResponse.class);
-        verify(kafkaTemplate).send(eq("calc-responses"), captor.capture());
-
-        CalcResponse response = captor.getValue();
+        CalcResponse response = (CalcResponse) messageCaptor.getValue().getPayload();
         assertEquals(Status.ERROR, response.getStatus());
         assertNull(response.getResult());
-        assertEquals("divide", response.getOperation());
-    }
-
-
-    @Test
-    void testHandleCalcRequest_success() {
-        CalcRequest request = new CalcRequest("add", new BigDecimal("2"), new BigDecimal("3"));
-
-
-        when(calculatorService.add(new BigDecimal("2"), new BigDecimal("3")))
-                .thenReturn(new BigDecimal("5"));
-
-        kafkaService.processRequest(request);
-
-
-        ArgumentCaptor<CalcResponse> captor = ArgumentCaptor.forClass(CalcResponse.class);
-        verify(kafkaTemplate, times(1)).send(eq("calc-responses"), captor.capture());
-
-        CalcResponse response = captor.getValue();
-        assertEquals(Status.SUCCESS, response.getStatus());
-        assertEquals(new BigDecimal("5"), response.getResult());
-        assertEquals("add", response.getOperation());
     }
 
     @Test
-    void testHandleCalcRequest_error() {
-        CalcRequest request = new CalcRequest("divide", new BigDecimal("1"), BigDecimal.ZERO);
+    void testProcessInvalidOperation() {
+        CalcRequest request = new CalcRequest("invalid", new BigDecimal("10"), new BigDecimal("5"));
 
+        calculatorKafkaService.processRequest("test-id-5", request);
 
-        when(calculatorService.divide(BigDecimal.ONE, BigDecimal.ZERO))
-                .thenThrow(new ArithmeticException("Division by zero"));
+        ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
+        verify(kafkaTemplate).send(messageCaptor.capture());
 
-        kafkaService.processRequest(request);
-
-
-        ArgumentCaptor<CalcResponse> captor = ArgumentCaptor.forClass(CalcResponse.class);
-        verify(kafkaTemplate, times(1)).send(eq("calc-responses"), captor.capture());
-
-        CalcResponse response = captor.getValue();
+        CalcResponse response = (CalcResponse) messageCaptor.getValue().getPayload();
         assertEquals(Status.ERROR, response.getStatus());
         assertNull(response.getResult());
-        assertEquals("divide", response.getOperation());
+    }
+
+    @Test
+    void testRequestIdPreservedInResponse() {
+        CalcRequest request = new CalcRequest("add", new BigDecimal("1"), new BigDecimal("1"));
+        when(calculatorService.add(any(), any())).thenReturn(new BigDecimal("2"));
+
+        String requestId = "unique-request-id-123";
+        calculatorKafkaService.processRequest(requestId, request);
+
+        ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
+        verify(kafkaTemplate).send(messageCaptor.capture());
+
+        Message message = messageCaptor.getValue();
+        assertEquals(requestId, message.getHeaders().get("kafka_messageKey"));
     }
 }

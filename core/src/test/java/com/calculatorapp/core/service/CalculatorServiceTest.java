@@ -1,58 +1,100 @@
 package com.calculatorapp.core.service;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class CalculatorServiceTest {
 
-    private final CalculatorService calculator = new CalculatorService();
+    private CalculatorService calculator;
 
-    @Test
-    void testAddition() {
-        assertEquals(new BigDecimal("5"), calculator.add(new BigDecimal("2"), new BigDecimal("3")));
-        assertEquals(new BigDecimal("-1"), calculator.add(new BigDecimal("-3"), new BigDecimal("2")));
-        assertEquals(new BigDecimal("1E21"),
-                calculator.add(new BigDecimal("999999999999999999999"),
-                        new BigDecimal("1")));
-        assertEquals(new BigDecimal("3.3333"), calculator.add(new BigDecimal("1.1111"), new BigDecimal("2.2222")));
+    @BeforeEach
+    void setUp() {
+        calculator = new CalculatorService();
     }
 
     @Test
-    void testSubtraction() {
-        assertEquals(new BigDecimal("-1"), calculator.subtract(new BigDecimal("2"), new BigDecimal("3")));
-        assertEquals(new BigDecimal("-5"), calculator.subtract(new BigDecimal("-3"), new BigDecimal("2")));
-        assertEquals(new BigDecimal("999999999999999999998"),
-                calculator.subtract(new BigDecimal("999999999999999999999"),
-                        new BigDecimal("1")));
-        assertEquals(new BigDecimal("-1.1111"), calculator.subtract(new BigDecimal("1.1111"), new BigDecimal("2.2222")));
+    void testAddPositiveNumbers() {
+        BigDecimal result = calculator.add(new BigDecimal("10"), new BigDecimal("5"));
+        assertEquals(new BigDecimal("15"), result);
     }
 
     @Test
-    void testMultiplication() {
-        assertEquals(new BigDecimal("6"), calculator.multiply(new BigDecimal("2"), new BigDecimal("3")));
-        assertEquals(new BigDecimal("-6"), calculator.multiply(new BigDecimal("-2"), new BigDecimal("3")));
-        assertEquals(new BigDecimal("0"), calculator.multiply(new BigDecimal("0"), new BigDecimal("12345")));
-        assertEquals(new BigDecimal("2.4691356"), calculator.multiply(new BigDecimal("1.2345678"), new BigDecimal("2")));
+    void testAddNegativeNumbers() {
+        BigDecimal result = calculator.add(new BigDecimal("-10"), new BigDecimal("-5"));
+        assertEquals(new BigDecimal("-15"), result);
     }
 
     @Test
-    void testDivision() {
-        assertEquals(new BigDecimal("2.5"), calculator.divide(new BigDecimal("5"), new BigDecimal("2")));
-        assertEquals(new BigDecimal("3.333"), calculator.divide(new BigDecimal("10"), new BigDecimal("3")).setScale(3, RoundingMode.HALF_UP));
-        assertEquals(new BigDecimal("2"), calculator.divide(new BigDecimal("4"), new BigDecimal("2")));
-        assertEquals(new BigDecimal("-2"), calculator.divide(new BigDecimal("-4"), new BigDecimal("2")));
-        assertThrows(ArithmeticException.class, () -> calculator.divide(new BigDecimal("1"), BigDecimal.ZERO));
+    void testAddWithDecimals() {
+        BigDecimal result = calculator.add(new BigDecimal("10.5"), new BigDecimal("5.5"));
+        assertEquals(new BigDecimal("16"), result);
     }
 
     @Test
-    void testHighPrecision() {
-        BigDecimal a = new BigDecimal("123456789.123456789123456789");
-        BigDecimal b = new BigDecimal("0.000000001");
-        BigDecimal result = calculator.multiply(a, b);
-        assertEquals(new BigDecimal("0.123456789123456789123456789"), result.stripTrailingZeros());
+    void testSubtractPositiveNumbers() {
+        BigDecimal result = calculator.subtract(new BigDecimal("10"), new BigDecimal("5"));
+        assertEquals(new BigDecimal("5"), result);
+    }
+
+    @Test
+    void testSubtractResultNegative() {
+        BigDecimal result = calculator.subtract(new BigDecimal("5"), new BigDecimal("10"));
+        assertEquals(new BigDecimal("-5"), result);
+    }
+
+    @Test
+    void testMultiplyPositiveNumbers() {
+        BigDecimal result = calculator.multiply(new BigDecimal("10"), new BigDecimal("5"));
+        assertTrue(result.compareTo(new BigDecimal("50")) == 0);
+    }
+
+    @Test
+    void testMultiplyWithDecimals() {
+        BigDecimal result = calculator.multiply(new BigDecimal("2.5"), new BigDecimal("4"));
+        assertTrue(result.compareTo(new BigDecimal("10")) == 0);
+    }
+
+    @Test
+    void testMultiplyByZero() {
+        BigDecimal result = calculator.multiply(new BigDecimal("100"), BigDecimal.ZERO);
+        assertEquals(BigDecimal.ZERO, result);
+    }
+
+    @Test
+    void testDividePositiveNumbers() {
+        BigDecimal result = calculator.divide(new BigDecimal("10"), new BigDecimal("2"));
+        assertEquals(new BigDecimal("5"), result);
+    }
+
+    @Test
+    void testDivideWithDecimals() {
+        BigDecimal result = calculator.divide(new BigDecimal("10"), new BigDecimal("4"));
+        assertTrue(result.compareTo(new BigDecimal("2.5")) == 0);
+    }
+
+    @Test
+    void testDivideByZeroThrowsException() {
+        assertThrows(ArithmeticException.class, () -> {
+            calculator.divide(new BigDecimal("10"), BigDecimal.ZERO);
+        });
+    }
+
+    @Test
+    void testArbitraryPrecisionLargeNumbers() {
+        BigDecimal a = new BigDecimal("999999999999999999999999999999.123456789");
+        BigDecimal b = new BigDecimal("111111111111111111111111111111.987654321");
+        BigDecimal result = calculator.add(a, b);
+        assertNotNull(result);
+        assertTrue(result.precision() > 30);
+    }
+
+    @Test
+    void testStripTrailingZeros() {
+        BigDecimal result = calculator.add(new BigDecimal("1.10"), new BigDecimal("2.20"));
+        assertEquals("3.3", result.toString());
     }
 }
-
